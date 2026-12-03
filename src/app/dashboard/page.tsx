@@ -30,7 +30,7 @@ export default async function DashboardPage() {
   const userId = session.user_id;
 
   // 1. CEK DATA USER
-  const userRows: any = await query('SELECT nama, jabatan, organisasi, foto, peran FROM karyawan WHERE id = ? LIMIT 1', [userId]);
+  const userRows: any = await query('SELECT nama, jabatan, organisasi, foto, peran, pangkat FROM karyawan WHERE id = ? LIMIT 1', [userId]);
   if (!userRows || userRows.length === 0) {
     redirect('/');
   }
@@ -42,7 +42,7 @@ export default async function DashboardPage() {
     photoUrl: userData.foto ? `/api/uploads/${userData.foto}` : undefined,
   };
 
-  const isManager = isManagerRole(userData.peran, userData.jabatan);
+  const isManager = isManagerRole(userData.peran, userData.jabatan, userData.pangkat);
   const isItCoordinator = isItCoordinatorRole(userData.peran, userData.jabatan);
 
   let pushNotifRequired = true;

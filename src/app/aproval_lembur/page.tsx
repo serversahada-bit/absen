@@ -57,9 +57,9 @@ export default async function AprovalLemburPage({
   const params = await searchParams;
   const filter: FilterKey = FILTERS.includes(params.filter as FilterKey) ? (params.filter as FilterKey) : 'pending';
 
-  const meRows: any = await query('SELECT peran, jabatan FROM karyawan WHERE id = ? LIMIT 1', [userId]);
+  const meRows: any = await query('SELECT peran, jabatan, pangkat FROM karyawan WHERE id = ? LIMIT 1', [userId]);
   const me = meRows?.[0] || {};
-  const isLeader = isManagerRole(me.peran, me.jabatan);
+  const isLeader = isManagerRole(me.peran, me.jabatan, me.pangkat);
 
   let where = 'WHERE 1=1';
   const sqlParams: any[] = [userId];

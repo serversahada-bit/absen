@@ -11,9 +11,9 @@ export async function POST(request: Request) {
 
   const userId = session.user_id;
 
-  const meRows: any = await query('SELECT peran, jabatan FROM karyawan WHERE id = ? LIMIT 1', [userId]);
+  const meRows: any = await query('SELECT peran, jabatan, pangkat FROM karyawan WHERE id = ? LIMIT 1', [userId]);
   const me = meRows?.[0];
-  if (!me || !isManagerRole(me.peran, me.jabatan)) {
+  if (!me || !isManagerRole(me.peran, me.jabatan, me.pangkat)) {
     return NextResponse.json({ success: false, message: 'Akses ditolak. Halaman ini khusus Manager/SPV.' }, { status: 403 });
   }
 
