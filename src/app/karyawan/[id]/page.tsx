@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, IdCard, Briefcase, Layers } from 'lucide-react';
+import { ArrowLeft, IdCard, Briefcase, Layers, Award } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
 import AppShell from '@/components/AppShell';
@@ -32,7 +32,7 @@ export default async function KaryawanDetailPage({
   }
 
   const rows: any = await query(
-    `SELECT id, nama, organisasi, foto, id_karyawan, jabatan, posisi, status_karyawan
+    `SELECT id, nama, organisasi, foto, id_karyawan, jabatan, posisi, pangkat, status_karyawan
      FROM karyawan
      WHERE id = ?
      LIMIT 1`,
@@ -48,6 +48,7 @@ export default async function KaryawanDetailPage({
     { label: 'ID Karyawan', value: showVal(k.id_karyawan), icon: IdCard },
     { label: 'Jabatan', value: showVal(k.jabatan), icon: Briefcase },
     { label: 'Posisi', value: showVal(k.posisi), icon: Layers },
+    { label: 'Pangkat', value: showVal(k.pangkat), icon: Award },
   ];
 
   return (
