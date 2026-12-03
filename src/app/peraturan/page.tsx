@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft, FileText, Library, Plus } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { sasaranSql } from '@/lib/sasaran';
 import { formatInstantJakartaDb } from '@/lib/time';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
@@ -49,11 +50,12 @@ export default async function PeraturanPage({
     rows = await query(
       `SELECT p.id, p.judul, p.file, p.uploaded_at, k.nama AS pengaju_nama, k.organisasi AS pengaju_divisi
        FROM peraturan_perusahaan p
+       JOIN karyawan me ON me.id = ?
        LEFT JOIN pengajuan_peraturan pp ON pp.peraturan_id = p.id
        LEFT JOIN karyawan k ON k.id = pp.karyawan_id
-       ${where} AND (p.terbit_at IS NULL OR p.terbit_at <= ?)
+       ${where} AND (p.terbit_at IS NULL OR p.terbit_at <= ?) AND ${await sasaranSql('peraturan', 'p', 'me')}
        ORDER BY p.uploaded_at DESC, p.id DESC`,
-      [formatInstantJakartaDb()]
+      [userId, formatInstantJakartaDb()]
     );
   } catch (e) {
     // Tabel pengajuan_peraturan / kolom terbit_at belum dibuat (dibuat otomatis saat halaman

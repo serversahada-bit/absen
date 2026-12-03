@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { sasaranSql } from '@/lib/sasaran';
 import { formatInstantJakartaDb } from '@/lib/time';
 
 /**
@@ -8,7 +9,7 @@ import { formatInstantJakartaDb } from '@/lib/time';
  * dokumen lama sebelum fitur ini, tidak wajib dibaca. Kondisi ini sama dengan
  * KARYAWAN_WAJIB_BACA_PERATURAN_SQL di dashboard-hris (src/lib/peraturanDb.ts) — ubah keduanya bersamaan.
  */
-const WAJIB_BACA_SQL = `
+const WAJIB_BACA_BASE_SQL = `
   FROM peraturan_perusahaan p
   JOIN karyawan k ON k.id = ?
   LEFT JOIN peraturan_perusahaan_baca b ON b.peraturan_id = p.id AND b.karyawan_id = k.id
@@ -24,6 +25,12 @@ const WAJIB_BACA_SQL = `
     )
 `;
 
+/** Hanya dokumen yang menyasar karyawan ini (Organisasi/Pangkat/Posisi, lihat src/lib/sasaran.ts). */
+async function wajibBacaSql() {
+  return `${WAJIB_BACA_BASE_SQL}    AND ${await sasaranSql('peraturan')}
+`;
+}
+
 export interface PeraturanWajibRow {
   id: number;
   judul: string;
@@ -34,7 +41,7 @@ export interface PeraturanWajibRow {
 export async function getPeraturanWajib(karyawanId: number): Promise<PeraturanWajibRow[]> {
   const rows = (await query(
     `SELECT p.id, p.judul, p.file, DATE_FORMAT(p.terbit_at, '%Y-%m-%d %H:%i:%s') AS terbit_at
-     ${WAJIB_BACA_SQL}
+     ${await wajibBacaSql()}
      ORDER BY p.terbit_at ASC, p.id ASC`,
     [karyawanId, formatInstantJakartaDb()]
   )) as PeraturanWajibRow[] | undefined;
@@ -47,7 +54,7 @@ export async function getPeraturanWajib(karyawanId: number): Promise<PeraturanWa
  */
 export async function adaPeraturanWajib(karyawanId: number): Promise<boolean> {
   try {
-    const rows = (await query(`SELECT 1 AS ada ${WAJIB_BACA_SQL} LIMIT 1`, [karyawanId, formatInstantJakartaDb()])) as unknown[] | undefined;
+    const rows = (await query(`SELECT 1 AS ada ${await wajibBacaSql()} LIMIT 1`, [karyawanId, formatInstantJakartaDb()])) as unknown[] | undefined;
     return Boolean(rows?.length);
   } catch (error) {
     console.error('[Peraturan] Gagal cek peraturan wajib baca, absen tetap diizinkan:', error instanceof Error ? error.message : error);
