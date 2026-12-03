@@ -2,6 +2,7 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { sasaranSql } from '@/lib/sasaran';
 import { isManagerRole, isItCoordinatorRole } from '@/lib/roles';
 import PushRequirementToggle from '@/components/dashboard/PushRequirementToggle';
 import TopBar from '@/components/dashboard/TopBar';
@@ -240,13 +241,15 @@ export default async function DashboardPage() {
   // 6. PENGUMUMAN HC (5 agenda terdekat, dibuat dari dashboard-hris)
   let pengumumanItems: PengumumanItem[] = [];
   try {
+    // Hanya pengumuman yang menyasar karyawan ini (Organisasi/Pangkat/Posisi, lihat src/lib/sasaran.ts).
     const pengumumanRows: any = await query(`
-      SELECT id, judul, isi, lampiran, DATE_FORMAT(tanggal_pelaksanaan, '%Y-%m-%d') AS tanggal, is_penting
-      FROM pengumuman_hc
-      WHERE tanggal_pelaksanaan >= ?
-      ORDER BY tanggal_pelaksanaan ASC, id ASC
+      SELECT p.id, p.judul, p.isi, p.lampiran, DATE_FORMAT(p.tanggal_pelaksanaan, '%Y-%m-%d') AS tanggal, p.is_penting
+      FROM pengumuman_hc p
+      JOIN karyawan k ON k.id = ?
+      WHERE p.tanggal_pelaksanaan >= ? AND ${await sasaranSql('pengumuman')}
+      ORDER BY p.tanggal_pelaksanaan ASC, p.id ASC
       LIMIT 5
-    `, [todayStr]);
+    `, [userId, todayStr]);
 
     const todayUtc = Date.parse(`${todayStr}T00:00:00Z`);
     pengumumanItems = (pengumumanRows || []).map((row: any) => {

@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { sasaranSql } from '@/lib/sasaran';
 import { nowJakarta, formatJakartaDate, formatInstantJakartaDb } from '@/lib/time';
 
 /**
@@ -8,7 +9,7 @@ import { nowJakarta, formatJakartaDate, formatInstantJakartaDb } from '@/lib/tim
  * kosong/format lain = tetap wajib baca. Kondisi ini sama dengan KARYAWAN_WAJIB_BACA_SQL di
  * dashboard-hris (src/lib/pengumumanDb.ts) — ubah keduanya bersamaan.
  */
-const WAJIB_BACA_SQL = `
+const WAJIB_BACA_BASE_SQL = `
   FROM pengumuman_hc p
   JOIN karyawan k ON k.id = ?
   LEFT JOIN pengumuman_hc_baca b ON b.pengumuman_id = p.id AND b.karyawan_id = k.id
@@ -22,6 +23,12 @@ const WAJIB_BACA_SQL = `
       OR k.tanggal_bergabung <= DATE_FORMAT(p.tgl_notifikasi, '%Y-%m-%d')
     )
 `;
+
+/** Hanya dokumen yang menyasar karyawan ini (Organisasi/Pangkat/Posisi, lihat src/lib/sasaran.ts). */
+async function wajibBacaSql() {
+  return `${WAJIB_BACA_BASE_SQL}    AND ${await sasaranSql('pengumuman')}
+`;
+}
 
 // Versi isi pengumuman: berubah setiap HC mengedit, supaya klik "sudah membaca" untuk isi lama tidak tercatat.
 const VERSI_SQL = `DATE_FORMAT(COALESCE(p.updated_at, p.created_at), '%Y-%m-%d %H:%i:%s')`;
@@ -38,7 +45,7 @@ export interface PengumumanWajibRow {
 export async function getPengumumanWajib(karyawanId: number): Promise<PengumumanWajibRow[]> {
   const rows = (await query(
     `SELECT p.id, p.judul, p.isi, p.lampiran, DATE_FORMAT(p.tanggal_pelaksanaan, '%Y-%m-%d') AS tanggal, ${VERSI_SQL} AS versi
-     ${WAJIB_BACA_SQL}
+     ${await wajibBacaSql()}
      ORDER BY p.tgl_notifikasi ASC, p.id ASC`,
     [karyawanId, formatJakartaDate(nowJakarta())]
   )) as PengumumanWajibRow[] | undefined;
@@ -51,7 +58,7 @@ export async function getPengumumanWajib(karyawanId: number): Promise<Pengumuman
  */
 export async function adaPengumumanWajib(karyawanId: number): Promise<boolean> {
   try {
-    const rows = (await query(`SELECT 1 AS ada ${WAJIB_BACA_SQL} LIMIT 1`, [karyawanId, formatJakartaDate(nowJakarta())])) as unknown[] | undefined;
+    const rows = (await query(`SELECT 1 AS ada ${await wajibBacaSql()} LIMIT 1`, [karyawanId, formatJakartaDate(nowJakarta())])) as unknown[] | undefined;
     return Boolean(rows?.length);
   } catch (error) {
     console.error('[Pengumuman] Gagal cek pengumuman wajib, absen tetap diizinkan:', error instanceof Error ? error.message : error);
