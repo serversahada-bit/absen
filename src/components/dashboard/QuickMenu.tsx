@@ -16,7 +16,8 @@ import {
   ShieldCheck,
   ScanQrCode,
   DoorOpen,
-  AppWindow
+  AppWindow,
+  Medal
 } from 'lucide-react';
 
 interface QuickMenuProps {
@@ -114,6 +115,15 @@ const baseMenuItems = [
     iconColor: 'text-cyan-600',
     bgColor: 'bg-cyan-50',
     href: '/riwayat_ruang_meeting',
+  },
+  {
+    // Badge KPI Gamifikasi bulanan; tiap karyawan hanya melihat badge miliknya sendiri.
+    id: 'report_karyawan',
+    label: 'Report Karyawan',
+    icon: Medal,
+    iconColor: 'text-amber-500',
+    bgColor: 'bg-amber-50',
+    href: '/report_karyawan',
   },
 ];
 
