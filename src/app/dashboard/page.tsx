@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { sasaranSql } from '@/lib/sasaran';
-import { isManagerRole, isItCoordinatorRole } from '@/lib/roles';
+import { isManagerRole, isItCoordinatorRole, gelarTampilan } from '@/lib/roles';
 import PushRequirementToggle from '@/components/dashboard/PushRequirementToggle';
 import TopBar from '@/components/dashboard/TopBar';
 import CalendarStrip from '@/components/dashboard/CalendarStrip';
@@ -31,7 +31,7 @@ export default async function DashboardPage() {
   const userId = session.user_id;
 
   // 1. CEK DATA USER
-  const userRows: any = await query('SELECT nama, jabatan, organisasi, foto, peran, pangkat FROM karyawan WHERE id = ? LIMIT 1', [userId]);
+  const userRows: any = await query('SELECT nama, jabatan, organisasi, posisi, foto, peran, pangkat FROM karyawan WHERE id = ? LIMIT 1', [userId]);
   if (!userRows || userRows.length === 0) {
     redirect('/');
   }
@@ -39,7 +39,7 @@ export default async function DashboardPage() {
   const userData = userRows[0];
   const user = {
     name: userData.nama || '',
-    role: userData.jabatan || '',
+    role: gelarTampilan(userData) || '',
     photoUrl: userData.foto ? `/api/uploads/${userData.foto}` : undefined,
   };
 

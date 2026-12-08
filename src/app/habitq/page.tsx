@@ -2,6 +2,7 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { gelarTampilan } from '@/lib/roles';
 import HabitQClient from './HabitQClient';
 
 function getTodayString() {
@@ -24,7 +25,7 @@ export default async function HabitQPage() {
 
   // 1. Get User Profile
   const userRows = await query(
-    "SELECT nama, jabatan, organisasi, foto FROM karyawan WHERE id = ? LIMIT 1",
+    "SELECT nama, jabatan, organisasi, posisi, pangkat, foto FROM karyawan WHERE id = ? LIMIT 1",
     [userId]
   ) as any[];
   
@@ -38,7 +39,7 @@ export default async function HabitQPage() {
   if (userRows && userRows.length > 0) {
     user = {
       nama: userRows[0].nama || 'Karyawan',
-      jabatan: userRows[0].jabatan || '-',
+      jabatan: gelarTampilan(userRows[0]) || '-',
       perusahaan: userRows[0].organisasi || 'PT. Great HRD',
       foto: userRows[0].foto ? `/uploads/profile/${userRows[0].foto}` : ''
     };

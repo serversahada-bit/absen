@@ -2,6 +2,7 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { gelarTampilan } from '@/lib/roles';
 import AppShell from '@/components/AppShell';
 import LemburClient, { LemburHistoryItem } from './LemburClient';
 
@@ -15,7 +16,7 @@ export default async function LemburPage() {
 
   const userId = session.user_id;
 
-  const userRows: any = await query('SELECT nama, jabatan FROM karyawan WHERE id = ? LIMIT 1', [userId]);
+  const userRows: any = await query('SELECT nama, jabatan, organisasi, posisi, pangkat FROM karyawan WHERE id = ? LIMIT 1', [userId]);
   const userData = userRows?.[0] || {};
 
   const historyRows: any = await query(
@@ -41,7 +42,7 @@ export default async function LemburPage() {
     <AppShell maxWidth="lg:max-w-2xl">
       <LemburClient
         userName={userData.nama || 'Karyawan'}
-        userRole={userData.jabatan || '-'}
+        userRole={gelarTampilan(userData) || '-'}
         initialHistory={initialHistory}
       />
     </AppShell>

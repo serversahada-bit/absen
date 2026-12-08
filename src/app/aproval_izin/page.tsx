@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
-import { isManagerRole } from '@/lib/roles';
+import { isManagerRole, gelarSql } from '@/lib/roles';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 import AppShell from '@/components/AppShell';
@@ -73,7 +73,7 @@ export default async function AprovalIzinPage({
        pi.alasan, pi.bukti_foto,
        pi.status, pi.catatan_admin, pi.created_at,
        pi.manager_status, pi.manager_note, pi.manager_at,
-       k.nama AS nama_karyawan, k.jabatan AS jabatan_karyawan, k.organisasi AS organisasi_karyawan
+       k.nama AS nama_karyawan, ${gelarSql('k')} AS jabatan_karyawan, k.organisasi AS organisasi_karyawan
      FROM pengajuan_izin pi
      LEFT JOIN karyawan k ON k.id = pi.karyawan_id
      JOIN tim_saya ts ON ts.anggota_id = pi.karyawan_id AND ts.manager_id = ?
