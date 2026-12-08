@@ -2,6 +2,7 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { gelarTampilan } from '@/lib/roles';
 import AppShell from '@/components/AppShell';
 import BackLink from '@/components/BackLink';
 import { ArrowLeft } from 'lucide-react';
@@ -16,7 +17,7 @@ export default async function ProfilPage() {
   }
 
   const rows: any = await query(
-    'SELECT nama, jabatan, email, no_hp, foto FROM karyawan WHERE id = ? LIMIT 1',
+    'SELECT nama, jabatan, organisasi, posisi, pangkat, email, no_hp, foto FROM karyawan WHERE id = ? LIMIT 1',
     [session.user_id]
   );
   const data = rows?.[0];
@@ -41,7 +42,7 @@ export default async function ProfilPage() {
       <div className="max-w-md mx-auto p-5">
         <ProfilForm
           nama={data.nama || ''}
-          jabatan={data.jabatan || ''}
+          jabatan={gelarTampilan(data)}
           email={data.email || ''}
           noHp={data.no_hp || ''}
           fotoUrl={data.foto ? `/api/uploads/${data.foto}` : undefined}

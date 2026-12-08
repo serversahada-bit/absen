@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { gelarTampilan } from '@/lib/roles';
 import { isGmail, verifyPasswordMigration, createSessionToken, UserSession } from '@/lib/auth';
 import { cookies } from 'next/headers';
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
       }
 
       rows = (await query(
-        `SELECT id, id_karyawan, nama, nama_user, jabatan, organisasi, foto, password, status_karyawan, email 
+        `SELECT id, id_karyawan, nama, nama_user, jabatan, organisasi, posisi, pangkat, foto, password, status_karyawan, email 
          FROM karyawan 
          WHERE email = ? 
          LIMIT 1`,
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     } else {
       // Opsi 2: Login pakai username (kolom: nama_user)
       rows = (await query(
-        `SELECT id, id_karyawan, nama, nama_user, jabatan, organisasi, foto, password, status_karyawan, email 
+        `SELECT id, id_karyawan, nama, nama_user, jabatan, organisasi, posisi, pangkat, foto, password, status_karyawan, email 
          FROM karyawan 
          WHERE nama_user = ? 
          LIMIT 1`,
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
       id_karyawan: row.id_karyawan || '',
       nama: row.nama || '',
       nama_user: row.nama_user || '',
-      role: row.jabatan || '',
+      role: gelarTampilan(row) || '',
       perusahaan: row.organisasi || '',
       foto: row.foto || '',
       email: row.email || '',

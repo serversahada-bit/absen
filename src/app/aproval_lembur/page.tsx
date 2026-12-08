@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
-import { isManagerRole } from '@/lib/roles';
+import { isManagerRole, gelarSql } from '@/lib/roles';
 import AppShell from '@/components/AppShell';
 import BackLink from '@/components/BackLink';
 import AprovalLemburCard, { AprovalLemburRow } from './AprovalLemburCard';
@@ -78,7 +78,7 @@ export default async function AprovalLemburPage({
        l.status AS status_final,
        l.manager_status, l.manager_at, l.manager_notes,
        DATE_FORMAT(l.created_at, '%Y-%m-%dT%H:%i:%s+07:00') AS created_at,
-       k.nama AS nama_karyawan, k.jabatan AS jabatan_karyawan, k.organisasi AS organisasi_karyawan
+       k.nama AS nama_karyawan, ${gelarSql('k')} AS jabatan_karyawan, k.organisasi AS organisasi_karyawan
      FROM lembur l
      LEFT JOIN karyawan k ON k.id = l.karyawan_id
      JOIN tim_saya ts ON ts.anggota_id = l.karyawan_id AND ts.manager_id = ?

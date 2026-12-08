@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft, Search, Users } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { gelarSql } from '@/lib/roles';
 import AppShell from '@/components/AppShell';
 import BackLink from '@/components/BackLink';
 import KaryawanAvatar from '@/components/karyawan/KaryawanAvatar';
@@ -47,7 +48,7 @@ export default async function KaryawanPage({
   if (q !== '') {
     where += ` AND (
       nama COLLATE utf8mb4_general_ci LIKE CONCAT('%', CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci, '%')
-      OR jabatan COLLATE utf8mb4_general_ci LIKE CONCAT('%', CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci, '%')
+      OR CONVERT(${gelarSql('karyawan')} USING utf8mb4) COLLATE utf8mb4_general_ci LIKE CONCAT('%', CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci, '%')
       OR organisasi COLLATE utf8mb4_general_ci LIKE CONCAT('%', CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci, '%')
       OR id_karyawan COLLATE utf8mb4_general_ci LIKE CONCAT('%', CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci, '%')
     )`;
@@ -61,7 +62,7 @@ export default async function KaryawanPage({
   const offset = (page - 1) * PER_PAGE;
 
   const rows: KaryawanRow[] = await query(
-    `SELECT id, nama, jabatan, organisasi, foto, id_karyawan
+    `SELECT id, nama, ${gelarSql('karyawan')} AS jabatan, organisasi, foto, id_karyawan
      FROM karyawan
      ${where}
      ORDER BY nama ASC

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft, IdCard, Briefcase, Layers, Award } from 'lucide-react';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { gelarTampilan } from '@/lib/roles';
 import AppShell from '@/components/AppShell';
 import BackLink from '@/components/BackLink';
 import KaryawanAvatar from '@/components/karyawan/KaryawanAvatar';
@@ -44,10 +45,17 @@ export default async function KaryawanDetailPage({
     redirect('/karyawan');
   }
 
+  // Manager: tanpa Posisi & Jabatan; SPV/Koordinator: tanpa Jabatan (nilai lama yang tersimpan tidak ditampilkan).
+  const pangkat = String(k.pangkat || '').trim().toLowerCase();
+  const pakaiPosisi = pangkat !== 'manager';
+  const pakaiJabatan = !['manager', 'spv', 'koordinator'].includes(pangkat);
+  const gelar = gelarTampilan(k);
   const fields = [
     { label: 'ID Karyawan', value: showVal(k.id_karyawan), icon: IdCard },
-    { label: 'Jabatan', value: showVal(k.jabatan), icon: Briefcase },
-    { label: 'Posisi', value: showVal(k.posisi), icon: Layers },
+    pakaiJabatan
+      ? { label: 'Jabatan', value: showVal(k.jabatan), icon: Briefcase }
+      : { label: 'Gelar', value: showVal(gelar), icon: Briefcase },
+    ...(pakaiPosisi ? [{ label: 'Posisi', value: showVal(k.posisi), icon: Layers }] : []),
     { label: 'Pangkat', value: showVal(k.pangkat), icon: Award },
   ];
 
@@ -63,7 +71,7 @@ export default async function KaryawanDetailPage({
                 <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">Detail</p>
                 <h1 className="text-lg font-black text-slate-900 truncate leading-tight">{k.nama || '-'}</h1>
                 <p className="text-[12px] font-semibold text-slate-500 truncate mt-0.5">
-                  {showVal(k.jabatan)} &bull; {showVal(k.organisasi)}
+                  {showVal(gelar)} &bull; {showVal(k.organisasi)}
                 </p>
               </div>
             </div>
