@@ -4,8 +4,9 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 
-export default function LoginForm() {
+export default function LoginForm({ sesiBerakhir = false }: { sesiBerakhir?: boolean }) {
   const router = useRouter();
+  const [showSesiBerakhir, setShowSesiBerakhir] = useState(sesiBerakhir);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -17,6 +18,7 @@ export default function LoginForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setShowSesiBerakhir(false);
     setLoading(true);
 
     try {
@@ -58,6 +60,16 @@ export default function LoginForm() {
             />
             <span className="text-lg font-semibold tracking-wide text-slate-900">Great HRD</span>
           </div>
+
+            {/* SESI BERAKHIR (logout paksa Sabtu 10:00 WIB) */}
+            {showSesiBerakhir && (
+              <div role="status" className="mb-4 md:mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700 flex items-start gap-3">
+                <svg className="h-5 w-5 flex-shrink-0 text-amber-500 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div className="font-medium leading-relaxed">Sesi berakhir, silakan login kembali</div>
+              </div>
+            )}
 
             {/* ERROR ALERT */}
             {error && (
