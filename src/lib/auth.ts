@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
+import { lastForcedLogoutAt } from './time';
 
 const JWT_SECRET = new TextEncoder().encode(
   process.env.JWT_SECRET || 'great-hrd-secret-key-nurul-app-2026-super-secure'
@@ -69,6 +70,11 @@ export async function createSessionToken(user: UserSession): Promise<string> {
 export async function verifySessionToken(token: string): Promise<UserSession | null> {
   try {
     const { payload } = await jwtVerify(token, JWT_SECRET);
+
+    // Logout paksa Sabtu 10:00 WIB: sesi yang dibuat sebelum jadwal terakhir sudah berakhir.
+    const cutoff = lastForcedLogoutAt();
+    if (cutoff !== null && (payload.iat ?? 0) * 1000 < cutoff) return null;
+
     return payload as unknown as UserSession;
   } catch {
     return null;

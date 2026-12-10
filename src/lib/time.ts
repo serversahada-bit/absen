@@ -101,3 +101,24 @@ export function parseJakartaDateTime(tanggal: string, jam: string): Date | null 
 
   return parsed;
 }
+
+/**
+ * Logout paksa mingguan: setiap Sabtu pukul 10:00 WIB, semua sesi Great Absen yang dibuat
+ * sebelum jam itu tidak berlaku lagi. Logout pertama 12 Des 2026, supaya sesi yang sudah ada
+ * saat fitur ini dirilis tidak langsung terputus. WIB tidak punya DST, jadi setiap jadwal
+ * berikutnya tepat +7 hari. Modul ini tanpa dependensi server, aman dipakai di browser.
+ */
+const FORCED_LOGOUT_FIRST_MS = Date.parse('2026-12-12T10:00:00+07:00');
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Jadwal logout paksa terakhir yang sudah lewat (epoch ms), atau null bila belum pernah ada. */
+export function lastForcedLogoutAt(nowMs: number = Date.now()): number | null {
+  if (nowMs < FORCED_LOGOUT_FIRST_MS) return null;
+  return FORCED_LOGOUT_FIRST_MS + Math.floor((nowMs - FORCED_LOGOUT_FIRST_MS) / WEEK_MS) * WEEK_MS;
+}
+
+/** Jadwal logout paksa berikutnya (epoch ms), selalu setelah `nowMs`. */
+export function nextForcedLogoutAt(nowMs: number = Date.now()): number {
+  const last = lastForcedLogoutAt(nowMs);
+  return last === null ? FORCED_LOGOUT_FIRST_MS : last + WEEK_MS;
+}
