@@ -87,7 +87,6 @@ export default function PengajuanIzinPage() {
   switch(activeTab) {
     case 'sakit': 
       formTitle = 'Formulir Sakit'; 
-      formDesc = 'Lampirkan surat dokter jika lebih dari 1 hari.';
       inputValue = 'Sakit';
       break;
     case 'cuti': 
@@ -102,7 +101,6 @@ export default function PengajuanIzinPage() {
       break;
     case 'setengah_hari': 
       formTitle = 'Formulir Cuti Setengah Hari'; 
-      formDesc = 'Masukkan estimasi jam cuti Anda.';
       inputValue = 'Cuti Setengah Hari';
       break;
   }
@@ -189,7 +187,7 @@ export default function PengajuanIzinPage() {
 
           <div className="border-b border-slate-100 pb-4">
             <h2 className="text-lg font-black text-slate-800 tracking-tight">{formTitle}</h2>
-            <p className="text-[12px] font-semibold text-slate-400 mt-1">{formDesc}</p>
+            {formDesc && <p className="text-[12px] font-semibold text-slate-400 mt-1">{formDesc}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
