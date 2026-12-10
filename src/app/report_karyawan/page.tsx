@@ -3,11 +3,26 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
-import { ArrowLeft, Medal, Users } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Hourglass, Medal, Users } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import BackLink from '@/components/BackLink';
 import KaryawanAvatar from '@/components/karyawan/KaryawanAvatar';
 import { getTimKeBawah, punyaBawahan, type AnggotaTim } from '@/lib/tim';
+import {
+  CATATAN_NILAI,
+  KOMPONEN,
+  KOMPONEN_LABEL,
+  bobotDariRow,
+  formatAngka,
+  formatNilai,
+  formatSkor,
+  kelasWarna,
+  kontribusi,
+  parsePengaturan,
+  type Bobot,
+  type NilaiKomponen,
+  type PengaturanBadge,
+} from '@/lib/badgeKpi';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,48 +38,112 @@ function labelPeriode(periode: string) {
   return nama ? `${nama} ${tahun}` : periode;
 }
 
-// Warna kartu per tingkat badge; teks badge tetap ditampilkan persis seperti dari HC.
-const GAYA_BADGE: Record<string, string> = {
-  platinum: 'from-violet-600 to-indigo-600',
-  gold: 'from-amber-400 to-yellow-500',
-  silver: 'from-slate-400 to-slate-500',
-  bronze: 'from-orange-500 to-amber-700',
-  'di bawah standar': 'from-rose-500 to-rose-600',
-};
-const GAYA_DEFAULT = 'from-slate-600 to-slate-700';
-
-function gayaBadge(badge: string) {
-  return GAYA_BADGE[badge.trim().toLowerCase()] ?? GAYA_DEFAULT;
-}
-
-// Urutan ringkasan badge Tim; badge lain dari Excel tetap ditampilkan setelahnya.
-const URUTAN_BADGE = ['platinum', 'gold', 'silver', 'bronze', 'di bawah standar'];
-
-function urutanBadge(badge: string) {
-  const i = URUTAN_BADGE.indexOf(badge.trim().toLowerCase());
-  return i === -1 ? URUTAN_BADGE.length : i;
-}
+// Urutan ringkasan badge Tim kalau bulan itu belum punya pengaturan dari HRIS (badge lama dari Excel).
+const URUTAN_BADGE_LAMA = ['platinum', 'gold', 'silver', 'bronze', 'di bawah standar'];
 
 const POLA_PERIODE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const BELUM_LENGKAP = 'Belum lengkap';
+const BELUM_ADA = 'Belum ada badge';
 
-interface BadgeRow {
-  periode: string;
-  badge: string;
+/** Badge satu karyawan di satu bulan. badge null + ada nilai = penilaian belum lengkap. */
+interface DataBadge {
+  badge: string | null;
+  skor: number | null;
+  warna: string | null;
+  nilai: NilaiKomponen;
+  /** Bobot yang dikunci HC untuk karyawan ini di bulan ini (berbeda per Organisasi & Pangkat). */
+  bobot: Bobot | null;
 }
 
-type AnggotaDenganBadge = AnggotaTim & { badge: string | null };
+type BadgeBulan = DataBadge & { periode: string; pengaturan: PengaturanBadge | null };
+type AnggotaDenganBadge = AnggotaTim & { data: DataBadge | null };
+
+const angka = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+const NILAI_KOSONG: NilaiKomponen = { kinerja: null, marketing: null, perilaku: null };
+
+function nilaiDariRow(r: Record<string, unknown>): NilaiKomponen {
+  return { kinerja: angka(r.kinerja), marketing: angka(r.marketing), perilaku: angka(r.perilaku) };
+}
+
+/**
+ * Nilai badge diinput di HRIS (menu Nilai Badge), yang juga membuat tabel kpi_nilai, kpi_badge_periode,
+ * dan kolom kpi_badge.skor/warna serta kpi_nilai.bobot_*. Selama belum ada, halaman ini menampilkan badge saja seperti dulu.
+ */
+async function adaDataNilai() {
+  try {
+    const rows = (await query(
+      `SELECT COUNT(*) AS c FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND (
+         (TABLE_NAME = 'kpi_badge' AND COLUMN_NAME = 'warna') OR
+         (TABLE_NAME = 'kpi_nilai' AND COLUMN_NAME = 'perilaku') OR
+         (TABLE_NAME = 'kpi_nilai' AND COLUMN_NAME = 'bobot_perilaku') OR
+         (TABLE_NAME = 'kpi_badge_periode' AND COLUMN_NAME = 'isi'))`
+    )) as { c: number }[];
+    return Number(rows[0]?.c) === 4;
+  } catch {
+    return false;
+  }
+}
+
+async function getPengaturanPeriode(periode: string) {
+  const rows = (await query('SELECT isi FROM kpi_badge_periode WHERE periode = ? LIMIT 1', [periode])) as { isi: string }[];
+  return parsePengaturan(rows[0]?.isi);
+}
+
+/** Semua bulan milik karyawan ini: badge, atau nilai yang belum lengkap. */
+async function getBadgeSaya(userId: number, lengkap: boolean): Promise<BadgeBulan[]> {
+  if (!lengkap) {
+    const rows = (await query('SELECT periode, badge FROM kpi_badge WHERE karyawan_id = ? ORDER BY periode DESC', [userId])) as {
+      periode: string;
+      badge: string;
+    }[];
+    return rows.map((r) => ({
+      periode: r.periode,
+      badge: r.badge,
+      skor: null,
+      warna: null,
+      nilai: NILAI_KOSONG,
+      bobot: null,
+      pengaturan: null,
+    }));
+  }
+  const rows = (await query(
+    `SELECT p.periode, b.badge, b.skor, b.warna, n.kinerja, n.marketing, n.perilaku,
+            n.bobot_kinerja, n.bobot_marketing, n.bobot_perilaku, s.isi
+     FROM (SELECT periode FROM kpi_badge WHERE karyawan_id = ? UNION SELECT periode FROM kpi_nilai WHERE karyawan_id = ?) p
+     LEFT JOIN kpi_badge b ON b.karyawan_id = ? AND b.periode = p.periode
+     LEFT JOIN kpi_nilai n ON n.karyawan_id = ? AND n.periode = p.periode
+     LEFT JOIN kpi_badge_periode s ON s.periode = p.periode
+     ORDER BY p.periode DESC`,
+    [userId, userId, userId, userId]
+  )) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    periode: String(r.periode),
+    badge: r.badge ? String(r.badge) : null,
+    skor: angka(r.skor),
+    warna: r.warna ? String(r.warna) : null,
+    nilai: nilaiDariRow(r),
+    bobot: bobotDariRow(r),
+    pengaturan: parsePengaturan(r.isi),
+  }));
+}
 
 /** Badge seluruh tim ke bawah untuk satu bulan, plus daftar bulan yang punya data. */
-async function getBadgeTim(managerId: number, periodeDiminta: string | undefined) {
+async function getBadgeTim(managerId: number, periodeDiminta: string | undefined, lengkap: boolean) {
+  const kosong = { tim: [] as AnggotaDenganBadge[], daftarPeriode: [] as string[], periode: '', pengaturan: null as PengaturanBadge | null };
   const tim = await getTimKeBawah(managerId);
-  if (tim.length === 0) return { tim: [] as AnggotaDenganBadge[], daftarPeriode: [] as string[], periode: '' };
+  if (tim.length === 0) return kosong;
 
   const ids = tim.map((a) => a.id);
   // query() memakai prepared statement (execute): array tidak diurai otomatis, jadi placeholder dibuat satu per id.
   const placeholder = ids.map(() => '?').join(', ');
   const periodeRows = (await query(
-    `SELECT DISTINCT periode FROM kpi_badge WHERE karyawan_id IN (${placeholder}) ORDER BY periode DESC`,
-    ids
+    lengkap
+      ? `SELECT periode FROM kpi_badge WHERE karyawan_id IN (${placeholder})
+         UNION SELECT periode FROM kpi_nilai WHERE karyawan_id IN (${placeholder})
+         ORDER BY periode DESC`
+      : `SELECT DISTINCT periode FROM kpi_badge WHERE karyawan_id IN (${placeholder}) ORDER BY periode DESC`,
+    lengkap ? [...ids, ...ids] : ids
   )) as { periode: string }[];
   const daftarPeriode = periodeRows.map((r) => r.periode);
 
@@ -73,19 +152,42 @@ async function getBadgeTim(managerId: number, periodeDiminta: string | undefined
       ? periodeDiminta
       : daftarPeriode[0] ?? '';
 
-  const badgeById = new Map<number, string>();
+  const dataById = new Map<number, DataBadge>();
+  let pengaturan: PengaturanBadge | null = null;
   if (periode) {
-    const rows = (await query(
-      `SELECT karyawan_id, badge FROM kpi_badge WHERE periode = ? AND karyawan_id IN (${placeholder})`,
+    const badgeRows = (await query(
+      `SELECT karyawan_id, badge${lengkap ? ', skor, warna' : ''} FROM kpi_badge WHERE periode = ? AND karyawan_id IN (${placeholder})`,
       [periode, ...ids]
-    )) as { karyawan_id: number; badge: string }[];
-    for (const r of rows) badgeById.set(Number(r.karyawan_id), r.badge);
+    )) as Record<string, unknown>[];
+    for (const r of badgeRows) {
+      dataById.set(Number(r.karyawan_id), {
+        badge: String(r.badge),
+        skor: angka(r.skor),
+        warna: r.warna ? String(r.warna) : null,
+        nilai: NILAI_KOSONG,
+        bobot: null,
+      });
+    }
+    if (lengkap) {
+      const nilaiRows = (await query(
+        `SELECT karyawan_id, kinerja, marketing, perilaku, bobot_kinerja, bobot_marketing, bobot_perilaku
+         FROM kpi_nilai WHERE periode = ? AND karyawan_id IN (${placeholder})`,
+        [periode, ...ids]
+      )) as Record<string, unknown>[];
+      for (const r of nilaiRows) {
+        const id = Number(r.karyawan_id);
+        const ada = dataById.get(id) ?? { badge: null, skor: null, warna: null, nilai: NILAI_KOSONG, bobot: null };
+        dataById.set(id, { ...ada, nilai: nilaiDariRow(r), bobot: bobotDariRow(r) });
+      }
+      pengaturan = await getPengaturanPeriode(periode);
+    }
   }
 
   return {
-    tim: tim.map((a) => ({ ...a, badge: badgeById.get(a.id) ?? null })),
+    tim: tim.map((a) => ({ ...a, data: dataById.get(a.id) ?? null })),
     daftarPeriode,
     periode,
+    pengaturan,
   };
 }
 
@@ -103,6 +205,24 @@ function kelompokkan(tim: AnggotaDenganBadge[], managerId: number) {
     if (y.atasanId === managerId) return 1;
     return x.tingkat - y.tingkat || x.atasanNama.localeCompare(y.atasanNama, 'id');
   });
+}
+
+/** Ringkasan Badge Tim: urut sesuai pengaturan bulan itu, lalu badge lain, lalu belum lengkap / belum ada. */
+function ringkasTim(tim: AnggotaDenganBadge[], pengaturan: PengaturanBadge | null) {
+  const urutan = pengaturan ? pengaturan.tingkat.map((t) => t.nama.toLowerCase()) : URUTAN_BADGE_LAMA;
+  const warnaTingkat = new Map(pengaturan?.tingkat.map((t) => [t.nama.toLowerCase(), t.warna]) ?? []);
+  const map = new Map<string, { nama: string; warna: string | null; jumlah: number; posisi: number }>();
+  for (const a of tim) {
+    const d = a.data;
+    const nama = d?.badge?.trim() || (d && KOMPONEN.some((k) => d.nilai[k] !== null) ? BELUM_LENGKAP : BELUM_ADA);
+    const key = nama.toLowerCase();
+    const i = urutan.indexOf(key);
+    const posisi = nama === BELUM_LENGKAP ? 1000 : nama === BELUM_ADA ? 1001 : i === -1 ? 999 : i;
+    const item = map.get(key) ?? { nama, warna: warnaTingkat.get(key) ?? d?.warna ?? null, jumlah: 0, posisi };
+    item.jumlah++;
+    map.set(key, item);
+  }
+  return [...map.values()].sort((x, y) => x.posisi - y.posisi || x.nama.localeCompare(y.nama));
 }
 
 export default async function ReportKaryawanPage({
@@ -128,34 +248,20 @@ export default async function ReportKaryawanPage({
   }
   const tab = adaTim && params.tab === 'tim' ? 'tim' : 'saya';
 
-  let rows: BadgeRow[] = [];
-  let badgeTim: Awaited<ReturnType<typeof getBadgeTim>> = { tim: [], daftarPeriode: [], periode: '' };
+  let rows: BadgeBulan[] = [];
+  let badgeTim: Awaited<ReturnType<typeof getBadgeTim>> = { tim: [], daftarPeriode: [], periode: '', pengaturan: null };
   try {
+    const lengkap = await adaDataNilai();
     if (tab === 'saya') {
-      rows = (await query(
-        `SELECT periode, badge
-         FROM kpi_badge
-         WHERE karyawan_id = ?
-         ORDER BY periode DESC`,
-        [userId]
-      )) as BadgeRow[];
+      rows = await getBadgeSaya(userId, lengkap);
     } else {
-      badgeTim = await getBadgeTim(userId, params.periode);
+      badgeTim = await getBadgeTim(userId, params.periode, lengkap);
     }
   } catch (e) {
     console.error('Gagal membaca report karyawan:', e);
   }
 
-  const ringkasan = new Map<string, number>();
-  for (const a of badgeTim.tim) {
-    const key = a.badge?.trim() || 'Belum ada badge';
-    ringkasan.set(key, (ringkasan.get(key) ?? 0) + 1);
-  }
-  const ringkasanUrut = [...ringkasan.entries()].sort((x, y) => {
-    if (x[0] === 'Belum ada badge') return 1;
-    if (y[0] === 'Belum ada badge') return -1;
-    return urutanBadge(x[0]) - urutanBadge(y[0]) || x[0].localeCompare(y[0]);
-  });
+  const ringkasanUrut = ringkasTim(badgeTim.tim, badgeTim.pengaturan);
 
   const tabClass = (aktif: boolean) =>
     `flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[13px] font-bold transition ${
@@ -195,23 +301,7 @@ export default async function ReportKaryawanPage({
         {tab === 'saya' ? (
           rows.length > 0 ? (
             // Satu kartu per bulan, terbaru paling atas.
-            rows.map((row) => (
-              <div
-                key={row.periode}
-                className={`relative w-full bg-gradient-to-br ${gayaBadge(row.badge)} text-white p-6 rounded-[28px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] overflow-hidden`}
-              >
-                <div className="absolute top-0 right-0 w-32 h-32 bg-white rounded-bl-full opacity-10 pointer-events-none" />
-                <div className="relative z-10 flex items-center gap-4">
-                  <div className="bg-white/20 p-3 rounded-2xl backdrop-blur-md shadow-inner">
-                    <Medal className="h-7 w-7 text-white" strokeWidth={2} />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-[12px] font-semibold text-white/80">{labelPeriode(row.periode)}</p>
-                    <p className="font-black text-[22px] tracking-wide leading-tight mt-0.5">{row.badge}</p>
-                  </div>
-                </div>
-              </div>
-            ))
+            rows.map((row) => <KartuBadge key={row.periode} data={row} />)
           ) : (
             <KosongBadge judul="Belum ada data badge" teks="Badge KPI bulanan akan tampil di sini setelah diterbitkan HC." />
           )
@@ -244,16 +334,16 @@ export default async function ReportKaryawanPage({
                 {labelPeriode(badgeTim.periode)} &bull; {badgeTim.tim.length} anggota tim
               </p>
               <div className="flex flex-wrap gap-2 mt-3">
-                {ringkasanUrut.map(([badge, jumlah]) => (
+                {ringkasanUrut.map((r) => (
                   <span
-                    key={badge}
+                    key={r.nama}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold ${
-                      badge === 'Belum ada badge'
+                      r.nama === BELUM_ADA || r.nama === BELUM_LENGKAP
                         ? 'bg-slate-100 text-slate-500'
-                        : `bg-gradient-to-br ${gayaBadge(badge)} text-white`
+                        : `bg-gradient-to-br ${kelasWarna(r.warna, r.nama)} text-white`
                     }`}
                   >
-                    {badge} <span className="opacity-80">{jumlah}</span>
+                    {r.nama} <span className="opacity-80">{r.jumlah}</span>
                   </span>
                 ))}
               </div>
@@ -267,31 +357,7 @@ export default async function ReportKaryawanPage({
                 </p>
                 <div className="bg-white rounded-[24px] border border-slate-100 divide-y divide-slate-100 overflow-hidden">
                   {g.anggota.map((a) => (
-                    <div key={a.id} className="flex items-center gap-3 px-4 py-3">
-                      <KaryawanAvatar name={a.nama} photoUrl={a.foto ? `/api/uploads/${a.foto}` : undefined} size={40} />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-[14px] text-slate-800 truncate">
-                          {a.nama}
-                          {a.nonAktif && (
-                            <span className="ml-1.5 align-middle text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
-                              Non-Aktif
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-[12px] text-slate-400 truncate">{a.gelar || '-'}</p>
-                      </div>
-                      {a.badge ? (
-                        <span
-                          className={`shrink-0 px-3 py-1.5 rounded-full text-[12px] font-black text-white bg-gradient-to-br ${gayaBadge(a.badge)}`}
-                        >
-                          {a.badge}
-                        </span>
-                      ) : (
-                        <span className="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-400 bg-slate-100">
-                          Belum ada
-                        </span>
-                      )}
-                    </div>
+                    <BarisAnggota key={a.id} anggota={a} pengaturan={badgeTim.pengaturan} />
                   ))}
                 </div>
               </div>
@@ -302,6 +368,149 @@ export default async function ReportKaryawanPage({
       </div>
     </div>
     </AppShell>
+  );
+}
+
+/** Kartu Badge Saya untuk satu bulan: badge + skor + rincian nilai, atau "Penilaian belum lengkap". */
+function KartuBadge({ data }: { data: BadgeBulan }) {
+  if (!data.badge) {
+    return (
+      <div className="w-full bg-white border border-dashed border-slate-200 p-5 rounded-[28px] flex items-center gap-4">
+        <div className="bg-slate-100 p-3 rounded-2xl">
+          <Hourglass className="h-6 w-6 text-slate-400" strokeWidth={2} />
+        </div>
+        <div>
+          <p className="text-[12px] font-semibold text-slate-400">{labelPeriode(data.periode)}</p>
+          <p className="font-black text-[17px] text-slate-700 leading-tight mt-0.5">Penilaian belum lengkap</p>
+          <p className="text-[12px] text-slate-400 mt-0.5">Badge tampil setelah HC selesai mengisi semua nilai.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Rincian hanya untuk badge hasil hitungan (skor ada); badge lama dari Excel tidak punya nilai.
+  const rincian = data.pengaturan && data.bobot && data.skor !== null;
+  return (
+    <div
+      className={`relative w-full bg-gradient-to-br ${kelasWarna(data.warna, data.badge)} text-white p-6 rounded-[28px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] overflow-hidden`}
+    >
+      <div className="absolute top-0 right-0 w-32 h-32 bg-white rounded-bl-full opacity-10 pointer-events-none" />
+      <div className="relative z-10 flex items-center gap-4">
+        <div className="bg-white/20 p-3 rounded-2xl backdrop-blur-md shadow-inner">
+          <Medal className="h-7 w-7 text-white" strokeWidth={2} />
+        </div>
+        <div className="text-left flex-1 min-w-0">
+          <p className="text-[12px] font-semibold text-white/80">{labelPeriode(data.periode)}</p>
+          <p className="font-black text-[22px] tracking-wide leading-tight mt-0.5">{data.badge}</p>
+        </div>
+        {data.skor !== null && (
+          <div className="text-right">
+            <p className="text-[11px] font-semibold text-white/80">Total Nilai Akhir</p>
+            <p className="font-black text-[22px] leading-tight tabular-nums">{formatSkor(data.skor)}</p>
+          </div>
+        )}
+      </div>
+      {rincian && (
+        <div className="relative z-10 mt-4">
+          <RincianNilai nilai={data.nilai} maks={data.pengaturan!.maks} bobot={data.bobot!} terang />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Baris Badge Tim: ketuk untuk melihat rincian nilai (tanpa JavaScript, memakai <details>). */
+function BarisAnggota({ anggota: a, pengaturan }: { anggota: AnggotaDenganBadge; pengaturan: PengaturanBadge | null }) {
+  const d = a.data;
+  const belumLengkap = !d?.badge && d && KOMPONEN.some((k) => d.nilai[k] !== null);
+  const bisaDibuka = Boolean(d?.badge && d.skor !== null && d.bobot && pengaturan);
+
+  const isi = (
+    <>
+      <KaryawanAvatar name={a.nama} photoUrl={a.foto ? `/api/uploads/${a.foto}` : undefined} size={40} />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold text-[14px] text-slate-800 truncate">
+          {a.nama}
+          {a.nonAktif && (
+            <span className="ml-1.5 align-middle text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">Non-Aktif</span>
+          )}
+        </p>
+        <p className="text-[12px] text-slate-400 truncate">{a.gelar || '-'}</p>
+      </div>
+      <div className="shrink-0 flex flex-col items-end gap-0.5">
+        {d?.badge ? (
+          <span className={`px-3 py-1.5 rounded-full text-[12px] font-black text-white bg-gradient-to-br ${kelasWarna(d.warna, d.badge)}`}>
+            {d.badge}
+          </span>
+        ) : (
+          <span className="px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-400 bg-slate-100">
+            {belumLengkap ? BELUM_LENGKAP : 'Belum ada'}
+          </span>
+        )}
+        {d?.skor !== null && d?.skor !== undefined && (
+          <span className="text-[11px] font-bold text-slate-400 tabular-nums">Skor {formatSkor(d.skor)}</span>
+        )}
+      </div>
+      {bisaDibuka && <ChevronDown className="w-4 h-4 text-slate-300 shrink-0 transition group-open:rotate-180" />}
+    </>
+  );
+
+  if (!bisaDibuka) return <div className="flex items-center gap-3 px-4 py-3">{isi}</div>;
+  return (
+    <details className="group">
+      <summary className="flex items-center gap-3 px-4 py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">{isi}</summary>
+      <div className="mx-4 mb-3">
+        <RincianNilai nilai={d!.nilai} maks={pengaturan!.maks} bobot={d!.bobot!} />
+      </div>
+    </details>
+  );
+}
+
+/** Rincian per komponen: nilai, bobot milik karyawan itu, dan kontribusinya ke skor. */
+function RincianNilai({
+  nilai,
+  maks: maksSemua,
+  bobot: bobotKaryawan,
+  terang = false,
+}: {
+  nilai: NilaiKomponen;
+  maks: PengaturanBadge['maks'];
+  bobot: Bobot;
+  terang?: boolean;
+}) {
+  const kelasJudul = `text-[10px] font-bold uppercase tracking-wider ${terang ? 'text-white/70' : 'text-slate-400'}`;
+  return (
+    <>
+      <div className={`rounded-2xl divide-y ${terang ? 'bg-white/15 divide-white/15' : 'bg-slate-50 divide-slate-100'}`}>
+        <div className="flex items-center gap-3 px-4 py-2">
+          <p className={`flex-1 min-w-0 ${kelasJudul}`}>Komponen</p>
+          <p className={`w-16 text-right ${kelasJudul}`}>Nilai</p>
+          <p className={`w-20 text-right ${kelasJudul}`}>Nilai Akhir</p>
+        </div>
+        {KOMPONEN.map((k) => {
+          const maks = maksSemua[k];
+          const bobot = bobotKaryawan[k];
+          // Komponen berbobot 0% tidak wajib diisi HC.
+          if (bobot === 0 && nilai[k] === null) return null;
+          const v = nilai[k] ?? 0;
+          return (
+            <div key={k} className="flex items-center gap-3 px-4 py-2.5">
+              <div className="flex-1 min-w-0">
+                <p className={`text-[13px] font-bold ${terang ? 'text-white' : 'text-slate-700'}`}>{KOMPONEN_LABEL[k]}</p>
+                <p className={`text-[11px] ${terang ? 'text-white/75' : 'text-slate-400'}`}>Bobot {formatAngka(bobot)}%</p>
+              </div>
+              <p className={`w-16 text-right text-[13px] font-semibold tabular-nums ${terang ? 'text-white/90' : 'text-slate-500'}`}>
+                {formatNilai(v)}
+              </p>
+              <p className={`w-20 text-right text-[13px] font-black tabular-nums ${terang ? 'text-white' : 'text-slate-800'}`}>
+                +{formatSkor(kontribusi(v, maks, bobot))}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <p className={`mt-2 px-1 text-[11px] italic ${terang ? 'text-white/75' : 'text-slate-400'}`}>{CATATAN_NILAI}</p>
+    </>
   );
 }
 
