@@ -42,7 +42,7 @@ export default function StatusCards({ user, attendance, shift, part = 'all' }: S
     : { dot: 'bg-blue-400', text: 'text-blue-600', bg: 'bg-blue-50', label: 'Di Kantor' };
 
   return (
-    <div className={`flex flex-col gap-3 px-5 lg:px-0 animate-fade-in-up [animation-delay:160ms] ${showBanner ? 'mt-4 lg:mt-0' : ''}`}>
+    <div className={`flex flex-col gap-3 px-5 lg:px-0 animate-fade-in-up [animation-delay:160ms] ${showBanner ? 'mt-4 lg:mt-0' : ''} ${part === 'stats' ? 'pb-6 lg:pb-0' : ''}`}>
 
       {/* Employee Banner */}
       {showBanner && (
