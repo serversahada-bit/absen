@@ -14,7 +14,6 @@ import Timeline from '@/components/dashboard/Timeline';
 import Pengumuman, { type PengumumanItem } from '@/components/dashboard/Pengumuman';
 import IzinSuccessToast from '@/components/dashboard/IzinSuccessToast';
 import ProfilSuccessToast from '@/components/dashboard/ProfilSuccessToast';
-import { Building2, ArrowUpRight } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { nowJakarta, formatJakartaDate, jakartaDayOfWeek, jakartaSubDaysString, jakartaMonthDaySubDays } from '@/lib/time';
@@ -289,51 +288,35 @@ export default async function DashboardPage() {
 
       {/*
         Mobile: everything stacks in plain DOM order (top to bottom, unchanged look).
-        Desktop: 2-column grid — main column (col 1, rows 1-3) vs. one sidebar column
-        (col 2) that spans all 3 rows and stays sticky while the main column scrolls.
+        Desktop: 2-column grid — main column (col 1, rows 1-2) vs. one sidebar column
+        (col 2) that spans both rows and stays sticky while the main column scrolls.
         Each item only ever claims ONE grid cell, so nothing can overlap.
       */}
       <div className="lg:grid lg:grid-cols-[1fr_360px] lg:gap-6 lg:items-start">
+        {/* Urutan: Selamat Datang → Jam & Clock In → Jam Masuk / Jadwal Shift */}
         <div className="lg:col-start-1 lg:row-start-1">
           <StatusCards
+            part="banner"
             user={user}
             attendance={attendance}
             shift={shift}
           />
-        </div>
-
-        <div className="lg:col-start-1 lg:row-start-2">
           <DigitalClock
             status={attendance.status}
             isOff={shift.isOff}
             timeIn={shift.timeIn}
             timeOut={shift.timeOut}
           />
+          <StatusCards
+            part="stats"
+            user={user}
+            attendance={attendance}
+            shift={shift}
+          />
         </div>
 
         {/* Sidebar: calendar + quick menu. Sits early on mobile, sticky beside content on desktop. */}
-        <div className="lg:col-start-2 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-6 lg:space-y-6">
-          <a
-            href="/api/auth/sso-erp"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden lg:flex items-center justify-between gap-3 bg-gradient-to-br from-violet-600 to-purple-600 rounded-[24px] p-5 shadow-[0_10px_30px_rgba(124,58,237,0.25)] hover:shadow-[0_14px_36px_rgba(124,58,237,0.35)] transition-all duration-300 group"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center shrink-0">
-                <Building2 className="w-5 h-5 text-white" strokeWidth={2} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[13px] font-black text-white leading-tight truncate">Masuk ke ERP</p>
-                <p className="text-[10px] font-semibold text-violet-200 mt-0.5">Sistem ERP Perusahaan</p>
-              </div>
-            </div>
-            <ArrowUpRight
-              className="w-4 h-4 text-violet-200 shrink-0 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200"
-              strokeWidth={2.5}
-            />
-          </a>
-
+        <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-6 lg:space-y-6">
           <CalendarStrip />
           {isItCoordinator && <PushRequirementToggle initialRequired={pushNotifRequired} />}
           <QuickMenu
@@ -343,7 +326,7 @@ export default async function DashboardPage() {
           />
         </div>
 
-        <div className="lg:col-start-1 lg:row-start-3">
+        <div className="lg:col-start-1 lg:row-start-2">
           <Pengumuman items={pengumumanItems} />
           <Timeline
             isManager={isManager}

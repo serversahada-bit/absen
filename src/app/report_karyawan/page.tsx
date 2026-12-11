@@ -290,10 +290,10 @@ export default async function ReportKaryawanPage({
         {adaTim && (
           <div className="flex gap-1 p-1 bg-slate-100 rounded-2xl">
             <Link href="/report_karyawan" className={tabClass(tab === 'saya')}>
-              <Medal className="w-4 h-4" /> Badge Saya
+              <Medal className="w-4 h-4" /> Achievement Saya
             </Link>
             <Link href="/report_karyawan?tab=tim" className={tabClass(tab === 'tim')}>
-              <Users className="w-4 h-4" /> Badge Tim
+              <Users className="w-4 h-4" /> Achievement Tim
             </Link>
           </div>
         )}

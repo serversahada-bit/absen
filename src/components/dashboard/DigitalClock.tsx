@@ -28,7 +28,7 @@ export default function DigitalClock({ status, isOff, timeIn, timeOut }: Digital
   const minutes = pad(now.getMinutes());
   const seconds = pad(now.getSeconds());
 
-  let actionText = 'Check In';
+  let actionText = 'Clock In';
   let targetTipe = 'masuk';
   let ButtonIcon = LogIn;
   let btnStyle = 'bg-white text-violet-700 hover:bg-violet-50 shadow-[0_8px_24px_rgba(0,0,0,0.15)]';
@@ -38,7 +38,7 @@ export default function DigitalClock({ status, isOff, timeIn, timeOut }: Digital
     ButtonIcon = CheckCheck;
     btnStyle = 'bg-slate-200 text-slate-400 cursor-not-allowed';
   } else if (status === 'masuk') {
-    actionText = 'Check Out';
+    actionText = 'Clock Out';
     targetTipe = 'pulang';
     ButtonIcon = LogOut;
     btnStyle = 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_8px_24px_rgba(220,38,38,0.4)]';
@@ -54,7 +54,7 @@ export default function DigitalClock({ status, isOff, timeIn, timeOut }: Digital
   };
 
   return (
-    <div className="px-5 lg:px-0 pt-2 pb-4 animate-fade-in-up [animation-delay:280ms] h-full">
+    <div className="px-5 lg:px-0 py-3 animate-fade-in-up [animation-delay:280ms] h-full">
       <div className="h-full flex flex-col justify-center bg-gradient-to-br from-violet-600 to-purple-600 rounded-[28px] p-6 relative overflow-hidden shadow-[0_10px_30px_rgba(124,58,237,0.25)]">
         {/* Decoration */}
         <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/[0.08] pointer-events-none" />

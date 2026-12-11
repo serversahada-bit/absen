@@ -20,9 +20,13 @@ interface StatusCardsProps {
     timeIn: string;
     timeOut: string;
   };
+  /** 'banner' = kartu Selamat Datang saja, 'stats' = kartu Jam Masuk & Jadwal Shift saja. */
+  part?: 'all' | 'banner' | 'stats';
 }
 
-export default function StatusCards({ user, attendance, shift }: StatusCardsProps) {
+export default function StatusCards({ user, attendance, shift, part = 'all' }: StatusCardsProps) {
+  const showBanner = part !== 'stats';
+  const showStats = part !== 'banner';
   const [imgError, setImgError] = useState(false);
   const getInitials = (name: string) => {
     const parts = name.trim().split(' ');
@@ -38,9 +42,10 @@ export default function StatusCards({ user, attendance, shift }: StatusCardsProp
     : { dot: 'bg-blue-400', text: 'text-blue-600', bg: 'bg-blue-50', label: 'Di Kantor' };
 
   return (
-    <div className="flex flex-col gap-3 px-5 lg:px-0 mt-4 lg:mt-0 animate-fade-in-up [animation-delay:160ms]">
+    <div className={`flex flex-col gap-3 px-5 lg:px-0 animate-fade-in-up [animation-delay:160ms] ${showBanner ? 'mt-4 lg:mt-0' : ''}`}>
 
       {/* Employee Banner */}
+      {showBanner && (
       <div className="bg-gradient-to-br from-violet-600 to-purple-600 rounded-[24px] p-5 flex items-center gap-4 relative overflow-hidden shadow-[0_10px_30px_rgba(124,58,237,0.25)]">
         {/* Decoration */}
         <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/[0.06]" />
@@ -74,8 +79,10 @@ export default function StatusCards({ user, attendance, shift }: StatusCardsProp
           </div>
         </div>
       </div>
+      )}
 
       {/* Stats Row */}
+      {showStats && (
       <div className="grid grid-cols-2 gap-3">
         {/* Status Absen */}
         <div className="bg-white border border-violet-100/70 rounded-[20px] p-4 flex flex-col gap-3 shadow-sm">
@@ -110,6 +117,7 @@ export default function StatusCards({ user, attendance, shift }: StatusCardsProp
           </div>
         </div>
       </div>
+      )}
 
     </div>
   );
