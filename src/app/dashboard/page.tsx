@@ -16,7 +16,8 @@ import IzinSuccessToast from '@/components/dashboard/IzinSuccessToast';
 import ProfilSuccessToast from '@/components/dashboard/ProfilSuccessToast';
 import { format, addDays } from 'date-fns';
 import { id } from 'date-fns/locale';
-import { nowJakarta, formatJakartaDate, jakartaDayOfWeek, jakartaSubDaysString, jakartaMonthDaySubDays } from '@/lib/time';
+import { nowJakarta, formatJakartaDate, jakartaDayOfWeek, jakartaSubDaysString } from '@/lib/time';
+import { ulangTahunPada } from '@/lib/ulangTahun';
 
 export const dynamic = 'force-dynamic';
 
@@ -138,22 +139,24 @@ export default async function DashboardPage() {
   }
 
   // Ultah Timeline
+  // Aturan hari ultah sama dengan ucapan otomatis HRIS (src/lib/ulangTahun.ts di kedua repo).
   const ultahRows: any = await query(`SELECT id, nama, tanggal_lahir FROM karyawan WHERE status_karyawan != 'Non-Aktif' AND tanggal_lahir IS NOT NULL AND tanggal_lahir != '0000-00-00'`);
-  const tahunPerayaan = parseInt(formatJakartaDate(nowWib).slice(0, 4), 10);
 
   if (ultahRows) {
     for (const row of ultahRows) {
-      const birth = new Date(row.tanggal_lahir);
       for (let i = 0; i < 6; i++) {
-        const { month: targetMonth, day: targetDay } = jakartaMonthDaySubDays(i, nowWib);
-        if (targetMonth === birth.getMonth() + 1 && targetDay === birth.getDate()) {
-          const dStr = jakartaSubDaysString(i, nowWib);
+        const dStr = jakartaSubDaysString(i, nowWib);
+        if (ulangTahunPada(row.tanggal_lahir, dStr)) {
+          // Tahun dari tanggal ultahnya, bukan tahun berjalan: ultah 30 Des yang masih tampil di awal Januari
+          // tetap membaca & menyimpan ucapan tahun lalu.
+          const tahunPerayaan = parseInt(dStr.slice(0, 4), 10);
           if (timelineByDate[dStr]) {
+            // Ucapan otomatis (HRIS, jam 05:00) masuk paling awal; batas dibuat longgar supaya ucapan manual tetap tampil.
             const komentarRows: any = await query(
               `SELECT u.komentar, k.nama FROM ucapan_ultah u
                JOIN karyawan k ON k.id = u.pengirim_id
                WHERE u.penerima_id = ? AND u.tahun = ?
-               ORDER BY u.created_at ASC LIMIT 20`,
+               ORDER BY u.created_at ASC, u.id ASC LIMIT 200`,
               [row.id, tahunPerayaan]
             );
             const comments = (komentarRows || []).map((k: any) => ({ name: k.nama, comment: k.komentar }));
