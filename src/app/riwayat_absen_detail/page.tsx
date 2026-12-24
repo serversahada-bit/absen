@@ -120,9 +120,20 @@ export default async function RiwayatDetail(props: any) {
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Tanggal</p>
               <p className="mt-1 text-xl font-black text-slate-900 tracking-tight">{formatTanggal(tanggal)}</p>
+              {row?.nama_shift && (
+                <p className="mt-1 text-[11px] font-bold text-violet-600">
+                  Shift: {row.nama_shift}
+                  {row.jadwal_masuk ? ` (${formatJam(row.jadwal_masuk)} — ${row.jadwal_pulang ? formatJam(row.jadwal_pulang) : '—'})` : ''}
+                </p>
+              )}
             </div>
-            <div className="shrink-0 mt-1">
+            <div className="shrink-0 mt-1 flex flex-col items-end gap-2">
               <StatusBadge status={status} />
+              {row?.status_pulang === 'Pulang Cepat' && (
+                <span className="bg-orange-50 text-orange-600 px-3 py-1.5 rounded-full text-[11px] font-black border border-orange-200 shadow-sm">
+                  Pulang Cepat{row.menit_pulang_cepat ? ` ${row.menit_pulang_cepat} mnt` : ''}
+                </span>
+              )}
             </div>
           </div>
 
