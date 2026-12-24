@@ -137,6 +137,11 @@ export default async function RiwayatAbsenPage() {
                   </div>
                   <div className="shrink-0 text-right flex flex-col items-end gap-2">
                     <StatusBadge status={status} />
+                    {row.status_pulang === 'Pulang Cepat' && (
+                      <span className="bg-orange-50 text-orange-600 px-2.5 py-1 rounded-full text-[10px] font-bold border border-orange-200">
+                        Pulang Cepat{row.menit_pulang_cepat ? ` ${row.menit_pulang_cepat} mnt` : ''}
+                      </span>
+                    )}
                     <div className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 font-bold group-hover:text-violet-600 transition-colors">
                       Detail
                       <ChevronRight className="h-4 w-4" />

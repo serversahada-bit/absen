@@ -9,6 +9,7 @@ import { PERSISTENT_UPLOAD_DIR } from '@/lib/uploadDir';
 import { adaPengumumanWajib } from '@/lib/pengumumanWajib';
 import { adaPeraturanWajib } from '@/lib/peraturanWajib';
 import { cariKantorTerdekat, simpanJarakAbsen } from '@/lib/kantor';
+import { getJadwalAbsen, hitungMasuk, hitungPulang, jadwalShiftSiap } from '@/lib/jadwalShift';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -101,14 +102,13 @@ async function handleSubmit(request: Request, userId: number) {
   await fs.writeFile(fileAbs, decoded.buffer);
   const cleanupFile = () => fs.unlink(fileAbs).catch(() => {});
 
-  const kRows: any = await query('SELECT jam_jadwal_masuk FROM karyawan WHERE id = ? LIMIT 1', [userId]);
-  const jamJadwalMasuk = kRows?.[0]?.jam_jadwal_masuk || '08:00:00';
-
   const tanggal = formatJakartaDate(nowWib);
   const jamNow = formatJakartaTime(nowWib);
 
+  // Kolom jadwal di presensi ada setelah migrasi Jadwal Shift (migrations/2026-12-11_jadwal_shift.sql).
+  const siap = await jadwalShiftSiap();
   const presRows: any = await query(
-    'SELECT jam_masuk, jam_pulang FROM presensi WHERE karyawan_id = ? AND tanggal = ? LIMIT 1',
+    `SELECT jam_masuk, jam_pulang${siap ? ', jadwal_pulang, nama_shift' : ''} FROM presensi WHERE karyawan_id = ? AND tanggal = ? LIMIT 1`,
     [userId, tanggal]
   );
   const pres = presRows?.[0];
@@ -119,22 +119,40 @@ async function handleSubmit(request: Request, userId: number) {
       return NextResponse.json({ success: false, error: 'Anda sudah absen masuk hari ini.' }, { status: 400 });
     }
 
-    const [jh, jm, js] = jamJadwalMasuk.split(':').map(Number);
-    const limitTelatDetik = jh * 3600 + jm * 60 + (js || 0) + 60; // +1 menit toleransi
-    const [nh, nm, ns] = jamNow.split(':').map(Number);
-    const nowDetik = nh * 3600 + nm * 60 + ns;
-    const statusMasuk = nowDetik >= limitTelatDetik ? 'Terlambat' : 'Tepat Waktu';
+    // Jadwal hari ini (shift khusus tanggal ini / Shift Utama). Libur tetap boleh absen = hadir biasa.
+    const jadwal = await getJadwalAbsen(userId, tanggal);
+    const { status: statusMasuk, menitTerlambat } = hitungMasuk(jadwal.masuk, jamNow);
 
-    await query(
-      `INSERT INTO presensi (karyawan_id, tanggal, jam_masuk, lokasi_masuk, foto_masuk, status)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         jam_masuk = IF(jam_masuk IS NULL OR jam_masuk = '00:00:00', VALUES(jam_masuk), jam_masuk),
-         lokasi_masuk = IF(lokasi_masuk IS NULL OR lokasi_masuk = '', VALUES(lokasi_masuk), lokasi_masuk),
-         foto_masuk = IF(foto_masuk IS NULL OR foto_masuk = '', VALUES(foto_masuk), foto_masuk),
-         status = VALUES(status)`,
-      [userId, tanggal, jamNow, lokasi, fileRel, statusMasuk]
-    );
+    if (siap) {
+      // Jadwal disimpan (snapshot) supaya status tetap konsisten walau jadwal shift diubah belakangan;
+      // kalau HC mengubah jadwal tanggal itu, HRIS menghitung ulang presensi ini.
+      await query(
+        `INSERT INTO presensi (karyawan_id, tanggal, jam_masuk, lokasi_masuk, foto_masuk, status,
+                               jadwal_masuk, jadwal_pulang, nama_shift, menit_terlambat)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           jam_masuk = IF(jam_masuk IS NULL OR jam_masuk = '00:00:00', VALUES(jam_masuk), jam_masuk),
+           lokasi_masuk = IF(lokasi_masuk IS NULL OR lokasi_masuk = '', VALUES(lokasi_masuk), lokasi_masuk),
+           foto_masuk = IF(foto_masuk IS NULL OR foto_masuk = '', VALUES(foto_masuk), foto_masuk),
+           status = VALUES(status),
+           jadwal_masuk = VALUES(jadwal_masuk),
+           jadwal_pulang = VALUES(jadwal_pulang),
+           nama_shift = VALUES(nama_shift),
+           menit_terlambat = VALUES(menit_terlambat)`,
+        [userId, tanggal, jamNow, lokasi, fileRel, statusMasuk, jadwal.masuk, jadwal.pulang, jadwal.nama, menitTerlambat]
+      );
+    } else {
+      await query(
+        `INSERT INTO presensi (karyawan_id, tanggal, jam_masuk, lokasi_masuk, foto_masuk, status)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           jam_masuk = IF(jam_masuk IS NULL OR jam_masuk = '00:00:00', VALUES(jam_masuk), jam_masuk),
+           lokasi_masuk = IF(lokasi_masuk IS NULL OR lokasi_masuk = '', VALUES(lokasi_masuk), lokasi_masuk),
+           foto_masuk = IF(foto_masuk IS NULL OR foto_masuk = '', VALUES(foto_masuk), foto_masuk),
+           status = VALUES(status)`,
+        [userId, tanggal, jamNow, lokasi, fileRel, statusMasuk]
+      );
+    }
     await simpanJarakAbsen(userId, tanggal, 'masuk', await cariKantorTerdekat(lokasi));
 
     return NextResponse.json({
@@ -155,16 +173,31 @@ async function handleSubmit(request: Request, userId: number) {
     return NextResponse.json({ success: false, error: 'Anda sudah absen pulang hari ini.' }, { status: 400 });
   }
 
-  await query(
-    'UPDATE presensi SET jam_pulang = ?, lokasi_pulang = ?, foto_pulang = ? WHERE karyawan_id = ? AND tanggal = ?',
-    [jamNow, lokasi, fileRel, userId, tanggal]
-  );
+  let menitPulangCepat: number | null = null;
+  if (siap) {
+    // Jam pulang dari jadwal yang tersimpan saat absen masuk; data lama (sebelum fitur) pakai jadwal saat ini.
+    const jadwalPulang = pres.nama_shift ? pres.jadwal_pulang : (await getJadwalAbsen(userId, tanggal)).pulang;
+    const hasil = hitungPulang(jadwalPulang, jamNow);
+    menitPulangCepat = hasil.statusPulang ? hasil.menitPulangCepat : null;
+    await query(
+      `UPDATE presensi SET jam_pulang = ?, lokasi_pulang = ?, foto_pulang = ?, status_pulang = ?, menit_pulang_cepat = ?
+        WHERE karyawan_id = ? AND tanggal = ?`,
+      [jamNow, lokasi, fileRel, hasil.statusPulang, hasil.menitPulangCepat, userId, tanggal]
+    );
+  } else {
+    await query(
+      'UPDATE presensi SET jam_pulang = ?, lokasi_pulang = ?, foto_pulang = ? WHERE karyawan_id = ? AND tanggal = ?',
+      [jamNow, lokasi, fileRel, userId, tanggal]
+    );
+  }
   await simpanJarakAbsen(userId, tanggal, 'pulang', await cariKantorTerdekat(lokasi));
 
   return NextResponse.json({
     success: true,
     title: 'Absen pulang berhasil',
-    desc: 'Data absensi kamu sudah tersimpan.',
+    desc: menitPulangCepat
+      ? `Data absensi kamu sudah tersimpan. Tercatat pulang ${menitPulangCepat} menit lebih awal dari jadwal shift.`
+      : 'Data absensi kamu sudah tersimpan.',
     status: 'sukses',
     foto: fileRel,
   });

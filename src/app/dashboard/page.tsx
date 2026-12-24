@@ -16,8 +16,9 @@ import IzinSuccessToast from '@/components/dashboard/IzinSuccessToast';
 import ProfilSuccessToast from '@/components/dashboard/ProfilSuccessToast';
 import { format, addDays } from 'date-fns';
 import { id } from 'date-fns/locale';
-import { nowJakarta, formatJakartaDate, jakartaDayOfWeek, jakartaSubDaysString } from '@/lib/time';
+import { nowJakarta, formatJakartaDate, jakartaSubDaysString } from '@/lib/time';
 import { ulangTahunPada } from '@/lib/ulangTahun';
+import { getJadwalAbsen, jamPendek } from '@/lib/jadwalShift';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,31 +55,18 @@ export default async function DashboardPage() {
 
   const nowWib = nowJakarta();
 
-  // 2. JADWAL SHIFT
-  const dow = jakartaDayOfWeek(nowWib); // 0 = Sunday, 1 = Monday, ... 6 = Saturday
-  let shiftLabel = 'Minggu';
-  let shiftMasuk = '08:00';
-  let shiftPulang = '16:15';
-  
-  if (dow >= 1 && dow <= 4) {
-    shiftLabel = 'Senin - Kamis';
-  } else if (dow === 5) {
-    shiftLabel = 'Jumat';
-    shiftPulang = '16:00';
-  } else if (dow === 6) {
-    shiftLabel = 'Sabtu';
-    shiftPulang = '12:00';
-  }
+  const todayStr = formatJakartaDate(nowWib);
 
+  // 2. JADWAL SHIFT hari ini (diatur HC di dashboard-hris menu Jadwal Shift, lihat src/lib/jadwalShift.ts)
+  const jadwal = await getJadwalAbsen(userId, todayStr);
   const shift = {
-    isOff: false, // Minggu tidak libur lagi sesuai instruksi
-    timeIn: shiftMasuk,
-    timeOut: shiftPulang,
-    label: shiftLabel,
+    isOff: false, // Hari Libur tetap boleh absen (dicatat hadir biasa)
+    timeIn: jamPendek(jadwal.masuk) || '—',
+    timeOut: jamPendek(jadwal.pulang) || '—',
+    label: jadwal.diubah ? `${jadwal.nama} · khusus hari ini` : jadwal.nama,
   };
 
   // 3. CEK PRESENSI
-  const todayStr = formatJakartaDate(nowWib);
   const absenRows: any = await query('SELECT jam_masuk, jam_pulang, status FROM presensi WHERE karyawan_id = ? AND tanggal = ? LIMIT 1', [userId, todayStr]);
   const dataAbsen = absenRows && absenRows.length > 0 ? absenRows[0] : null;
 
